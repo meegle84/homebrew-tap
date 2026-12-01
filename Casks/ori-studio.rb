@@ -18,7 +18,7 @@ cask "ori-studio" do
   auto_updates true
   depends_on :macos
 
-  app "Ori Studio.app"
+  app "Wrong Name.app"
 
   zap trash: [
     "~/Library/Application Support/com.zacharymarion.oristudio",
