@@ -1,14 +1,15 @@
 name: Bump casks and formulae
 
-# Daily: bump every cask or formula whose upstream has a newer release (detected by its
+# Weekly: bump every cask or formula whose upstream has a newer release (detected by its
 # livecheck block). A bump that passes style, audit and an install test is committed
 # straight to the branch the run started on. A bump that fails is pushed to its own branch
 # with a pull request for review (superseding older ones) and fails the run; while that
 # pull request stays open, later runs skip the same version.
-# Daily rather than weekly so a run that never gets a macOS runner is retried the next day.
+# Saturday early UTC, off the hour: Monday-morning schedules fired 10-13 hours late into the
+# US peak, when macOS runners ran out and the job was cancelled unstarted (Nov 2026).
 on:
   schedule:
-    - cron: "17 6 * * *"
+    - cron: "47 3 * * 6"
   workflow_dispatch:
 
 permissions:
