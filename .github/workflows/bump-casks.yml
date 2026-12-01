@@ -1,36 +1,114 @@
 name: Bump casks and formulae
 
-# Weekly: open one pull request per cask or formula whose upstream has a newer release
-# (detected by its livecheck block). Nothing is merged automatically.
+# Daily: bump every cask or formula whose upstream has a newer release (detected by its
+# livecheck block). A bump that passes style, audit and an install test is committed
+# straight to the branch the run started on. A bump that fails is pushed to its own branch
+# with a pull request for review (superseding older ones) and fails the run; while that
+# pull request stays open, later runs skip the same version.
+# Daily rather than weekly so a run that never gets a macOS runner is retried the next day.
 on:
   schedule:
-    - cron: "17 6 * * 1"
+    - cron: "17 6 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: bump
+  cancel-in-progress: false
+
 jobs:
   bump:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
       - uses: Homebrew/actions/setup-homebrew@main
 
-      - name: Open a pull request for every outdated cask or formula
+      - name: Bump every outdated cask or formula
         # bash (not the default shell) adds pipefail: a livecheck error fails the run
         shell: bash
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # the tap repo set up by setup-homebrew lacks the checkout's credentials
+          gh auth setup-git
           tap="${GITHUB_REPOSITORY_OWNER}/tap"
-          brew livecheck --tap "$tap" --newer-only --json --quiet |
-            jq -r '.[] | if .cask then "cask \(.cask) \(.version.latest)" else "formula \(.formula) \(.version.latest)" end' |
-            while read -r kind name version; do
-              brew "bump-$kind-pr" --no-fork --no-browse --version "$version" "$tap/$name"
-            done
+          base="${GITHUB_REF_NAME}"
+          cd "$(brew --repository "$tap")"
+
+          # Apply the bump and check it: style, online audit and a real install (plus the
+          # formula's test block).
+          bump_and_check() {
+            local kind=$1 ref=$2 version=$3
+            # --no-audit: bump-*-pr reverts the file when its own audit fails, leaving
+            # nothing to review; the audit runs below instead
+            brew "bump-$kind-pr" --write-only --no-audit --version "$version" "$ref" &&
+              brew style "$ref" &&
+              brew audit "--$kind" --online "$ref" &&
+              if [[ $kind == cask ]]; then
+                brew install --cask "$ref"
+              else
+                brew install --build-from-source "$ref" && brew test "$ref"
+              fi
+          }
+
+          # Close the open bump pull requests of this cask or formula, except the one from
+          # branch $keep (empty: close them all).
+          close_superseded() {
+            local name=$1 keep=$2 reason=$3
+            gh pr list --state open --json number,headRefName \
+              --jq ".[] | select(.headRefName | startswith(\"bump-$name-\")) | select(.headRefName != \"$keep\") | .number" |
+              while read -r number; do
+                gh pr close "$number" --delete-branch --comment "$reason"
+              done
+          }
+
+          outdated=$(brew livecheck --tap "$tap" --newer-only --json --quiet |
+            jq -r '.[] | if .cask then "cask \(.cask) \(.version.latest)" else "formula \(.formula) \(.version.latest)" end')
+
+          failed=0
+          # fd 3 keeps brew install from reading the list on stdin
+          while read -r -u 3 kind name version; do
+            [[ -n $kind ]] || continue
+            ref="$tap/$name"
+            branch="bump-$name-$version"
+            message="$name $version"
+            if [[ -n $(gh pr list --state open --head "$branch" --json number --jq '.[].number') ]]; then
+              echo "::warning::$message already has an open pull request; skipped"
+              continue
+            fi
+            echo "::group::$message"
+            if bump_and_check "$kind" "$ref" "$version"; then
+              git commit -qam "$message"
+              git pull -q --rebase origin "$base"
+              git push -q origin "HEAD:$base"
+              close_superseded "$name" "" "Superseded by $message, committed to \`$base\` after passing its checks."
+              echo "::endgroup::"
+              echo "::notice::$message committed to $base"
+            else
+              echo "::endgroup::"
+              failed=1
+              if git diff --quiet; then
+                echo "::error::$message could not be written (bump-$kind-pr failed); nothing to review"
+              else
+                git switch -qc "$branch"
+                git commit -qam "$message"
+                git push -qf origin "$branch"
+                close_superseded "$name" "$branch" "Superseded by \`$branch\`."
+                gh pr create --base "$base" --head "$branch" --title "$message" \
+                  --body "Automatic bump that failed style, audit or the install test: see ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}."
+                git switch -q "$base"
+                echo "::error::$message failed its checks; opened a pull request for review"
+              fi
+            fi
+            git reset -q --hard "origin/$base"
+          done 3<<< "$outdated"
+          exit "$failed"

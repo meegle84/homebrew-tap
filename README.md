@@ -27,7 +27,7 @@ brew install meegle84/tap/fortunes-es
 
 ## Updates
 
-Every cask and formula has a `livecheck` block. A weekly GitHub Actions workflow (`.github/workflows/bump-casks.yml`) checks upstream releases and opens one pull request per outdated cask or formula with the new version and checksum; nothing is merged automatically.
+Every cask and formula has a `livecheck` block. A daily GitHub Actions workflow (`.github/workflows/bump-casks.yml`) checks upstream releases and writes the new version and checksum of every outdated cask or formula. A bump that passes `brew style`, `brew audit --online` and an install test (plus `brew test` for formulae) is committed straight to `master`. One that fails goes to a pull request for review, closing older bump pull requests of the same cask, and fails the run; while it stays open, later runs skip that version.
 
 Only free, legitimate apps go in: no paid or commercial software.
 
@@ -35,7 +35,7 @@ Only free, legitimate apps go in: no paid or commercial software.
 
 1. Check that no official cask exists: `brew search --cask <name>`. The app needs a stable, versioned download (GitHub release DMG or ZIP).
 2. Scaffold it in this tap: `brew create --cask --tap meegle84/tap <download-url>`.
-3. Fill in `version` and `sha256` (per `arch` when there are separate builds), `url` built from `#{version}`, `name`, `desc`, `homepage`, a `livecheck` block (so the weekly workflow keeps it current), `depends_on :macos` and the `app` stanza. Add `zap trash:` paths found under `~/Library` for the app's bundle id (`Application Support`, `Caches`, `Preferences`, `Saved Application State`, `WebKit`…).
+3. Fill in `version` and `sha256` (per `arch` when there are separate builds), `url` built from `#{version}`, `name`, `desc`, `homepage`, a `livecheck` block (so the daily workflow keeps it current), `depends_on :macos` and the `app` stanza. Add `zap trash:` paths found under `~/Library` for the app's bundle id (`Application Support`, `Caches`, `Preferences`, `Saved Application State`, `WebKit`…).
 4. Validate: `brew style meegle84/tap/<token>`, `brew audit --cask --new meegle84/tap/<token>` (implies `--strict --online`) and `brew livecheck meegle84/tap/<token>`.
 5. Install it: `brew install --cask meegle84/tap/<token>`. When the same version is already installed by hand, add `--adopt` so Homebrew takes over the existing app instead of failing on it (adoption only works for identical artifacts; otherwise remove the manual copy first).
 6. Add a row to the table above, then commit as `add: <token> cask`.
