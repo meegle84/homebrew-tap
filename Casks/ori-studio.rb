@@ -1,9 +1,9 @@
 cask "ori-studio" do
   arch arm: "aarch64", intel: "x64"
 
-  version "0.11.0"
-  sha256 arm:   "8199a34e45c255e91f2a62fa5b39b4fd8875a109c0ace0f61ba32c6062738e64",
-         intel: "722a65713d8e3c2b3c5f5b0e2aa07027e1457d96c3d4ead7496cd3b4aeeb7808"
+  version "0.12.2"
+  sha256 arm:   "2759f752756b142271225c079ac68482f75d47608241ccc265e9c173b41c5877",
+         intel: "bb42e603d33fc8f5418dbb2cdefaae611ed8647467e784e4362d9317647d8d0e"
 
   url "https://github.com/zacharyfmarion/ori-studio/releases/download/v#{version}/Ori.Studio_#{version}_#{arch}.dmg"
   name "Ori Studio"
