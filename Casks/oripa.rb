@@ -1,6 +1,6 @@
 cask "oripa" do
-  version "1.80"
-  sha256 "aac1c5f456f9d962a5bb472b8deaa2a280c222fb711b9c68f6640f5937bc5a14"
+  version "1.81"
+  sha256 "87681460285b305a460b483fc14eacd5022b017f5654bc0888e54b5ae95b9751"
 
   url "https://github.com/oripa/oripa/releases/download/v#{version}_release/oripa-#{version}.dmg"
   name "ORIPA"
